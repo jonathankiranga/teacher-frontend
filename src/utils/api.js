@@ -1,10 +1,10 @@
 import axios from 'axios';
 
-const BASE_URL = import.meta.env.VITE_API_URL || 'https://school.goldleaflabs.co.ke';
+const BASE_URL = 'https://school.goldleaflabs.co.ke';
 
 const api = axios.create({
   baseURL: BASE_URL,
-  timeout: 10000,
+  timeout: 90000,
   headers: { 'Content-Type': 'application/json' }
 });
 
@@ -52,13 +52,18 @@ export async function waitForServer({ maxWaitMs = 90000, intervalMs = 3000, onWa
   return false; // timed out
 }
 
-export async function requestTeacherOtp(phone, email, role = 'teacher', school_id) {
-  const { data } = await api.post('/api/teachers/request-otp', { phone, email, role, school_id });
+export async function requestTeacherOtp(email) {
+  const { data } = await api.post('/api/teachers/request-otp', { email });
   return data;
 }
 
-export async function verifyTeacherOtp(session_id, code, role = 'teacher') {
-  const { data } = await api.post('/api/teachers/verify-otp', { session_id, code, role });
+export async function verifyTeacherOtp(session_id, code) {
+  const { data } = await api.post('/api/teachers/verify-otp', { session_id, code });
+  return data;
+}
+
+export async function selectTeacherSchool(session_id, school_id) {
+  const { data } = await api.post('/api/teachers/select-school', { session_id, school_id });
   return data;
 }
 
