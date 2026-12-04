@@ -14,7 +14,7 @@ export default function TeacherLogin() {
   async function handleRequestOtp(e) {
     e.preventDefault();
     const email = credential.trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError('Enter your registered email address.');
       return;
     }
