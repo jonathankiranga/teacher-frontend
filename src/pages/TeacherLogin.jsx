@@ -1,68 +1,72 @@
 import React, { useState } from 'react';
 import OTPInput from '../components/OTPInput.jsx';
-import { requestTeacherOtp, verifyTeacherOtp, waitForServer, searchSchools } from '../utils/api.js';
+import { requestTeacherOtp, verifyTeacherOtp, selectTeacherSchool } from '../utils/api.js';
 
 export default function TeacherLogin() {
   const [step, setStep] = useState('credential');
   const [credential, setCredential] = useState('');
-  const [schoolQuery, setSchoolQuery] = useState('');
-  const [schoolResults, setSchoolResults] = useState([]);
+  const [schools, setSchools] = useState([]);
   const [schoolId, setSchoolId] = useState('');
-  const [schoolSearching, setSchoolSearching] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [waking, setWaking] = useState(false);
   const [error, setError] = useState('');
   const [sessionId, setSessionId] = useState('');
 
   async function handleRequestOtp(e) {
     e.preventDefault();
-    const value = credential.trim();
-    if (!schoolId) { setError('Select your school before continuing.'); return; }
-    if (!value) return;
+    const email = credential.trim().toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      setError('Enter your registered email address.');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
-      // Wait for Render to wake up before sending the OTP request
-      const ready = await waitForServer({ onWaiting: () => setWaking(true) });
-      setWaking(false);
-      if (!ready) {
-        setError('Server is taking too long to respond. Please try again.');
-        setLoading(false);
-        return;
-      }
-      const isEmail = value.includes('@');
-      const data = await requestTeacherOtp(
-        isEmail ? undefined : value,
-        isEmail ? value : undefined,
-        'teacher',
-        schoolId
-      );
+      const data = await requestTeacherOtp(email);
       setSessionId(data.session_id);
       setStep('otp');
     } catch (err) {
-      const errorMsg = err.response?.data?.error ||
-        (err.response?.status === 404 ? 'Teacher not found. Check your phone or email.' :
-         err.response?.status === 400 ? 'Invalid format. Try 254712345678 or your email.' :
-         err.message || 'Failed to send OTP. Try again.');
-      setError(errorMsg);
+      setError(err.response?.data?.error || err.message || 'Unable to send OTP. Please try again.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   async function handleVerify(code) {
     setLoading(true);
     setError('');
     try {
-      const data = await verifyTeacherOtp(sessionId, code, 'teacher');
+      const data = await verifyTeacherOtp(sessionId, code);
+      const teacherSchools = (data.schools || []).filter(s => Array.isArray(s.roles) && s.roles.includes('teacher'));
+      if (!data.verified || !teacherSchools.length) {
+        throw new Error('No active teacher school membership was found for this email.');
+      }
+      setSchools(teacherSchools);
+      setSchoolId('');
+      setStep('school');
+    } catch (err) {
+      setError(err.response?.data?.error || err.message || 'Invalid or expired code');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleSelectSchool() {
+    setLoading(true);
+    setError('');
+    try {
+      if (!schoolId) throw new Error('Select one of the schools linked to your verified account.');
+      const data = await selectTeacherSchool(sessionId, schoolId);
+      if (data.role !== 'teacher') throw new Error('This account is not registered as a teacher in the selected school.');
       sessionStorage.setItem('teacher_id', data.teacher_id);
       sessionStorage.setItem('school_id', data.school_id);
-      sessionStorage.setItem('role', data.role || 'teacher');
-      sessionStorage.setItem('session_id', data.session_id || '');
+      sessionStorage.setItem('role', data.role);
+      sessionStorage.setItem('session_id', data.session_id || sessionId);
       window.location.hash = '#/home';
     } catch (err) {
-      setError(err.response?.data?.error || 'Invalid or expired code');
+      setError(err.response?.data?.error || err.message || 'Unable to open the selected school.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   return (
@@ -101,67 +105,27 @@ export default function TeacherLogin() {
         </div>
 
         {/* Login card */}
-        <div className="rounded-3xl border border-[#ece5f1] bg-white p-7 shadow-[0_20px_60px_rgba(56,32,79,0.09)] sm:p-9"><div className="mb-7"><p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#8b6aa0]">Teacher workspace</p><h2 className="text-3xl font-bold tracking-tight text-[#30213f]">{step === 'credential' ? 'Welcome back' : 'Verify your account'}</h2><p className="mt-2 text-sm leading-6 text-[#766d7d]">Sign in securely to access your school workspace.</p></div>
+        <div className="rounded-3xl border border-[#ece5f1] bg-white p-7 shadow-[0_20px_60px_rgba(56,32,79,0.09)] sm:p-9"><div className="mb-7"><p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#8b6aa0]">Teacher workspace</p><h2 className="text-3xl font-bold tracking-tight text-[#30213f]">{step === 'credential' ? 'Welcome back' : step === 'otp' ? 'Verify your account' : 'Select your school'}</h2><p className="mt-2 text-sm leading-6 text-[#766d7d]">Sign in securely to access your school workspace.</p></div>
           {step === 'credential' && (
             <form onSubmit={handleRequestOtp}>
               <label className="block text-sm font-medium mb-1.5" style={{ color: '#555' }}>
-                School
+                Registered Email Address
               </label>
               <input
-                type="search"
-                placeholder="Type your school name"
-                value={schoolQuery}
-                onChange={async e => {
-                  const value = e.target.value;
-                  setSchoolQuery(value);
-                  setSchoolId('');
-                  if (value.trim().length < 2) { setSchoolResults([]); return; }
-                  setSchoolSearching(true);
-                  try {
-                    const result = await searchSchools(value.trim());
-                    setSchoolResults(result.schools || []);
-                  } catch { setSchoolResults([]); }
-                  finally { setSchoolSearching(false); }
-                }}
-                className="input-field mb-2"
-                autoComplete="organization"
-                required
-              />
-              {schoolResults.length > 0 && (
-                <select
-                  value={schoolId}
-                  onChange={e => {
-                    const selected = schoolResults.find(s => s.school_id === e.target.value);
-                    setSchoolId(e.target.value);
-                    if (selected) setSchoolQuery(selected.school_name);
-                  }}
-                  className="input-field mb-4"
-                  required
-                >
-                  <option value="">Select matching school</option>
-                  {schoolResults.map(s => <option key={s.school_id} value={s.school_id}>{s.school_name}{s.region ? ` — ${s.region}` : ''}</option>)}
-                </select>
-              )}
-              {schoolSearching && <p className="text-xs mb-3" style={{ color: '#888' }}>Searching schools…</p>}
-              {schoolId && <p className="text-xs mb-3" style={{ color: '#2E7D32' }}>School selected</p>}
-              <label className="block text-sm font-medium mb-1.5" style={{ color: '#555' }}>
-                Phone or Email
-              </label>
-              <input
-                type="text"
-                placeholder="254712345678 or you@email.com"
+                type="email"
+                placeholder="you@example.com"
                 value={credential}
                 onChange={e => setCredential(e.target.value)}
                 className="input-field mb-4"
                 autoFocus
-                autoComplete="email tel"
+                autoComplete="email"
                 required
               />
               <button type="submit" disabled={loading} className="btn-primary">
-                {waking ? 'Please wait…' : loading ? 'Sending OTP...' : 'Continue'}
+                {loading ? 'Sending OTP...' : 'Send OTP'}
               </button>
               <p className="text-xs text-center mt-3" style={{ color: '#aaa' }}>
-                Your staff access is verified against the school you selected
+                Verify your email first. Your linked schools will be displayed after OTP verification.
               </p>
             </form>
           )}
@@ -181,6 +145,23 @@ export default function TeacherLogin() {
                 style={{ color: '#888' }}
               >
                 ← Use a different phone or email
+              </button>
+            </div>
+          )}
+
+          {step === 'school' && (
+            <div>
+              <p className="mb-3 text-sm text-[#766d7d]">Your email has been verified. Select the school where you are registered as a teacher.</p>
+              <label className="block text-sm font-medium mb-1.5" style={{ color: '#555' }}>Your linked schools</label>
+              <select value={schoolId} onChange={e => setSchoolId(e.target.value)} className="input-field mb-4" required>
+                <option value="">Select your school</option>
+                {schools.map(s => <option key={s.school_id} value={s.school_id}>{s.school_name}</option>)}
+              </select>
+              <button type="button" onClick={handleSelectSchool} disabled={loading || !schoolId} className="btn-primary">
+                {loading ? 'Opening teacher workspace...' : 'Continue to Teacher Portal'}
+              </button>
+              <button type="button" onClick={() => { setStep('credential'); setSchools([]); setSchoolId(''); setError(''); }} className="w-full mt-3 text-center text-sm" style={{ color: '#888' }}>
+                Use a different email
               </button>
             </div>
           )}
