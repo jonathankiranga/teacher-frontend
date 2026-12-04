@@ -14,6 +14,27 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Retained for any existing callers outside the login page. Teacher sign-in
+// now calls the canonical API directly and does not wait on a Render cold start.
+export async function waitForServer({ maxWaitMs = 90000, intervalMs = 3000, onWaiting } = {}) {
+  const start = Date.now();
+  let notified = false;
+  while (Date.now() - start < maxWaitMs) {
+    try {
+      const res = await axios.get(`${BASE_URL}/health`, { timeout: 5000 });
+      if (res.data?.status === 'ok') return true;
+    } catch {
+      // Retry until the readiness deadline.
+    }
+    if (!notified) {
+      notified = true;
+      if (typeof onWaiting === 'function') onWaiting();
+    }
+    await new Promise(resolve => setTimeout(resolve, intervalMs));
+  }
+  return false;
+}
+
 export async function requestTeacherOtp(email) {
   const { data } = await api.post('/api/teachers/request-otp', { email });
   return data;
