@@ -72,7 +72,7 @@ export default function HomeworkPage() {
         try { await addHomeworkLink(result.assignment_id, url); }
         catch (_) { failedLinks.push(url); }
       }
-      if (failedLinks.length) setDraftLinks(current => ({ ...current, [result.assignment_id]: failedLinks.join('\\n') }));
+      if (failedLinks.length) setDraftLinks(current => ({ ...current, [result.assignment_id]: failedLinks.join('\n') }));
       const failedFiles = [];
       for (const file of files) {
         try { await uploadHomeworkAttachment(result.assignment_id, file); }
