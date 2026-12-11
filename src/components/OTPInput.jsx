@@ -7,13 +7,13 @@ export default function OTPInput({ onComplete }) {
   const refs = useRef([]);
 
   function complete(next) {
-    if (next.every(ch => /^\\d$/.test(ch)) && onComplete) {
+    if (next.every(ch => /^\d$/.test(ch)) && onComplete) {
       onComplete(next.join(''));
     }
   }
 
   function handleChange(i, e) {
-    const digits = e.target.value.replace(/\\D/g, '');
+    const digits = e.target.value.replace(/\D/g, '');
     if (!digits) {
       const next = [...values];
       next[i] = '';
@@ -42,7 +42,7 @@ export default function OTPInput({ onComplete }) {
   }
 
   function handlePaste(e) {
-    const digits = e.clipboardData.getData('text').replace(/\\D/g, '').slice(0, OTP_LENGTH);
+    const digits = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, OTP_LENGTH);
     if (!digits) return;
     e.preventDefault();
     const next = Array(OTP_LENGTH).fill('');
