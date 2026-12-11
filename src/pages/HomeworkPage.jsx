@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createHomework, getHomework, getHomeworkOptions, publishHomework, withdrawHomework } from '../utils/api.js';
+import { createHomework, getHomework, getHomeworkOptions, publishHomework, uploadHomeworkAttachment, withdrawHomework } from '../utils/api.js';
 
 const fieldStyle = { width: '100%', border: '1px solid #DDD5E5', borderRadius: 9, padding: '10px 11px', fontSize: 13, background: '#fff' };
 
@@ -15,6 +15,8 @@ export default function HomeworkPage() {
   const [instructions, setInstructions] = useState('');
   const [issuedAt, setIssuedAt] = useState(new Date().toISOString().slice(0, 10));
   const [dueAt, setDueAt] = useState('');
+  const [termExpiresAt, setTermExpiresAt] = useState('');
+  const [files, setFiles] = useState([]);
   const [recipientMode, setRecipientMode] = useState('class');
   const [studentIds, setStudentIds] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -56,11 +58,18 @@ export default function HomeworkPage() {
     try {
       const result = await createHomework({
         title, instructions, class_id: Number(classId), area_id: areaId ? Number(areaId) : null,
-        issued_at: issuedAt, due_at: dueAt || null, recipient_mode: recipientMode,
+        issued_at: issuedAt, due_at: dueAt || null, term_expires_at: termExpiresAt, recipient_mode: recipientMode,
         student_ids: recipientMode === 'selected' ? studentIds : []
       });
-      setNotice('Draft saved. Review it below and publish when ready.');
-      setTitle(''); setInstructions(''); setDueAt(''); setStudentIds([]);
+      let uploadFailures = 0;
+      for (const file of files) {
+        try { await uploadHomeworkAttachment(result.assignment_id, file); }
+        catch (_) { uploadFailures++; }
+      }
+      setNotice(uploadFailures
+        ? 'Draft saved, but ' + uploadFailures + ' attachment(s) failed to upload. The draft remains available for editing.'
+        : 'Draft saved with its attachments. Review it below and publish when ready.');
+      setTitle(''); setInstructions(''); setDueAt(''); setTermExpiresAt(''); setFiles([]); setStudentIds([]);
       await load();
       if (result.assignment_id) document.getElementById('homework-list')?.scrollIntoView({ behavior: 'smooth' });
     } catch (e) {
@@ -120,6 +129,13 @@ export default function HomeworkPage() {
               </div>
               <div><label className="block text-xs font-semibold mb-1">Date issued</label><input type="date" style={fieldStyle} value={issuedAt} onChange={e => setIssuedAt(e.target.value)} required /></div>
               <div><label className="block text-xs font-semibold mb-1">Due date (optional)</label><input type="datetime-local" style={fieldStyle} value={dueAt} onChange={e => setDueAt(e.target.value)} /></div>
+              <div><label className="block text-xs font-semibold mb-1">Term expiry date *</label><input type="date" style={fieldStyle} value={termExpiresAt} onChange={e => setTermExpiresAt(e.target.value)} required /><p className="text-[11px] text-gray-500 mt-1">Attachments will be removed from server storage after this date. Homework history remains in the database.</p></div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Attachments (optional)</label>
+              <input type="file" multiple accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.gif,.webp,.mp3,.wav,.m4a,.ogg,.mp4,.webm,.mov" onChange={e => setFiles(Array.from(e.target.files || []))} style={fieldStyle} />
+              <p className="text-[11px] text-gray-500 mt-1">PDF, Word, images, audio and video. Maximum 25 MB per file.</p>
+              {files.length > 0 && <ul className="text-xs text-gray-600 mt-2 space-y-1">{files.map((file, index) => <li key={file.name + index}>{file.name} · {(file.size / 1048576).toFixed(1)} MB</li>)}</ul>}
             </div>
             <div>
               <label className="block text-xs font-semibold mb-2">Assign to</label>
@@ -139,7 +155,7 @@ export default function HomeworkPage() {
             </div>
             {error && <p style={{ color: '#B42318', fontSize: 12 }}>{error}</p>}
             {notice && <p style={{ color: '#247A45', fontSize: 12 }}>{notice}</p>}
-            <button type="submit" disabled={saving || !classId || (recipientMode === 'selected' && !studentIds.length)} className="btn-primary">
+            <button type="submit" disabled={saving || !classId || !termExpiresAt || (recipientMode === 'selected' && !studentIds.length)} className="btn-primary">
               {saving ? 'Saving draft...' : 'Save homework draft'}
             </button>
           </form>
@@ -156,7 +172,7 @@ export default function HomeworkPage() {
                   <span className="text-[10px] font-bold uppercase rounded-full px-2 py-1" style={{ background: a.status === 'published' ? '#EAF6EF' : a.status === 'withdrawn' ? '#FDECEC' : '#F2EEF5', color: a.status === 'published' ? '#247A45' : a.status === 'withdrawn' ? '#B42318' : '#684184' }}>{a.status}</span>
                 </div>
                 {a.instructions && <p className="text-xs text-gray-600 mt-3 whitespace-pre-wrap">{a.instructions}</p>}
-                <div className="flex flex-wrap gap-3 text-[11px] text-gray-500 mt-3"><span>{a.recipient_count} students</span><span>{a.viewed_count || 0} viewed</span>{a.due_at && <span>Due {new Date(a.due_at).toLocaleString()}</span>}</div>
+                <div className="flex flex-wrap gap-3 text-[11px] text-gray-500 mt-3"><span>{a.recipient_count} students</span><span>{a.viewed_count || 0} viewed</span>{a.due_at && <span>Due {new Date(a.due_at).toLocaleString()}</span>}{a.term_expires_at && <span>Files expire {new Date(a.term_expires_at).toLocaleDateString()}</span>}</div>
                 {a.status === 'draft' && <button onClick={() => handlePublish(a.assignment_id)} className="btn-primary text-xs mt-3">Publish</button>}
                 {a.status === 'published' && <button onClick={() => handleWithdraw(a.assignment_id)} className="btn-secondary text-xs mt-3">Withdraw</button>}
               </article>
