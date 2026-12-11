@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createHomework, getHomework, getHomeworkOptions, publishHomework, uploadHomeworkAttachment, withdrawHomework } from '../utils/api.js';
+import { addHomeworkLink, createHomework, getHomework, getHomeworkOptions, publishHomework, uploadHomeworkAttachment, withdrawHomework } from '../utils/api.js';
 
 const fieldStyle = { width: '100%', border: '1px solid #DDD5E5', borderRadius: 9, padding: '10px 11px', fontSize: 13, background: '#fff' };
 
@@ -17,6 +17,7 @@ export default function HomeworkPage() {
   const [dueAt, setDueAt] = useState('');
   const [termExpiresAt, setTermExpiresAt] = useState('');
   const [files, setFiles] = useState([]);
+  const [resourceLinks, setResourceLinks] = useState('');
   const [draftFiles, setDraftFiles] = useState({});
   const [uploadingDraftId, setUploadingDraftId] = useState(null);
   const [recipientMode, setRecipientMode] = useState('class');
@@ -63,18 +64,22 @@ export default function HomeworkPage() {
         issued_at: issuedAt, due_at: dueAt || null, term_expires_at: termExpiresAt, recipient_mode: recipientMode,
         student_ids: recipientMode === 'selected' ? studentIds : []
       });
+      let linkFailures = 0;
+      const urls = resourceLinks.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+      for (const url of urls) {
+        try { await addHomeworkLink(result.assignment_id, url); }
+        catch (_) { linkFailures++; }
+      }
       const failedFiles = [];
       for (const file of files) {
         try { await uploadHomeworkAttachment(result.assignment_id, file); }
         catch (_) { failedFiles.push(file); }
       }
-      if (failedFiles.length) {
-        setDraftFiles(current => ({ ...current, [result.assignment_id]: failedFiles }));
-        setNotice(failedFiles.length + ' attachment(s) could not be uploaded. You can retry them on the saved draft below.');
-      } else {
-        setNotice('Draft saved with its attachments. Review it below and publish when ready.');
-      }
-      setTitle(''); setInstructions(''); setDueAt(''); setTermExpiresAt(''); setFiles([]); setStudentIds([]);
+      if (failedFiles.length) setDraftFiles(current => ({ ...current, [result.assignment_id]: failedFiles }));
+      setNotice(failedFiles.length || linkFailures
+        ? 'Draft saved. ' + failedFiles.length + ' attachment(s) and ' + linkFailures + ' link(s) failed. Review the draft before publishing.'
+        : 'Draft saved with its attachments and learning links. Review it below and publish when ready.');
+      setTitle(''); setInstructions(''); setDueAt(''); setTermExpiresAt(''); setFiles([]); setResourceLinks(''); setStudentIds([]);
       await load();
       if (result.assignment_id) document.getElementById('homework-list')?.scrollIntoView({ behavior: 'smooth' });
     } catch (e) {
@@ -155,6 +160,10 @@ export default function HomeworkPage() {
               <div><label className="block text-xs font-semibold mb-1">Date issued</label><input type="date" style={fieldStyle} value={issuedAt} onChange={e => setIssuedAt(e.target.value)} required /></div>
               <div><label className="block text-xs font-semibold mb-1">Due date (optional)</label><input type="datetime-local" style={fieldStyle} value={dueAt} onChange={e => setDueAt(e.target.value)} /></div>
               <div><label className="block text-xs font-semibold mb-1">Term expiry date *</label><input type="date" style={fieldStyle} value={termExpiresAt} onChange={e => setTermExpiresAt(e.target.value)} required /><p className="text-[11px] text-gray-500 mt-1">Attachments will be removed from server storage after this date. Homework history remains in the database.</p></div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">External learning links (optional)</label>
+              <textarea style={{ ...fieldStyle, minHeight: 75, resize: "vertical" }} value={resourceLinks} onChange={e => setResourceLinks(e.target.value)} placeholder="Enter one HTTP or HTTPS URL per line" />
             </div>
             <div>
               <label className="block text-xs font-semibold mb-1">Attachments (optional)</label>
