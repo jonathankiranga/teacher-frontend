@@ -3,6 +3,7 @@ name: Teacher portal build
 on:
   push:
     branches:
+      - master
       - feature/homework-assignments
 
 jobs:
