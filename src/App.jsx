@@ -7,6 +7,7 @@ import ExamsPage from './pages/ExamsPage.jsx';
 import ReportCardPage from './pages/ReportCardPage.jsx';
 import HelpPage from './pages/HelpPage.jsx';
 import LessonPlansPage from './pages/LessonPlansPage.jsx';
+import HomeworkPage from './pages/HomeworkPage.jsx';
 import ClassReportPage from './pages/ClassReportPage.jsx';
 import CompetencyRatingsPage from './pages/CompetencyRatingsPage.jsx';
 import InstallPrompt from './components/InstallPrompt.jsx';
@@ -27,6 +28,7 @@ function AppLayout() {
         <Route path="/exams/report/:studentId" element={<ReportCardPage />} />
         <Route path="/exams/report/:studentId/:term" element={<ReportCardPage />} />
         <Route path="/lesson-plans" element={<LessonPlansPage />} />
+        <Route path="/homework" element={<HomeworkPage />} />
         <Route path="/class-report" element={<ClassReportPage />} />
         <Route path="/class-report/:classId" element={<ClassReportPage />} />
         <Route path="/class-report/:classId/:term" element={<ClassReportPage />} />
