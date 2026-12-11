@@ -218,4 +218,12 @@ export async function getExamClassReport(sessionId) {
   return data;
 }
 
+
+// Homework & assignments
+export async function getHomeworkOptions() { const { data } = await api.get('/api/teachers/homework/options'); return data; }
+export async function getHomework() { const { data } = await api.get('/api/teachers/homework'); return data; }
+export async function createHomework(body) { const { data } = await api.post('/api/teachers/homework', body); return data; }
+export async function publishHomework(id) { const { data } = await api.post(`/api/teachers/homework/${id}/publish`); return data; }
+export async function withdrawHomework(id) { const { data } = await api.post(`/api/teachers/homework/${id}/withdraw`); return data; }
+
 export default api;
