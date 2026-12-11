@@ -17,6 +17,8 @@ export default function HomeworkPage() {
   const [dueAt, setDueAt] = useState('');
   const [termExpiresAt, setTermExpiresAt] = useState('');
   const [files, setFiles] = useState([]);
+  const [draftFiles, setDraftFiles] = useState({});
+  const [uploadingDraftId, setUploadingDraftId] = useState(null);
   const [recipientMode, setRecipientMode] = useState('class');
   const [studentIds, setStudentIds] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -61,14 +63,17 @@ export default function HomeworkPage() {
         issued_at: issuedAt, due_at: dueAt || null, term_expires_at: termExpiresAt, recipient_mode: recipientMode,
         student_ids: recipientMode === 'selected' ? studentIds : []
       });
-      let uploadFailures = 0;
+      const failedFiles = [];
       for (const file of files) {
         try { await uploadHomeworkAttachment(result.assignment_id, file); }
-        catch (_) { uploadFailures++; }
+        catch (_) { failedFiles.push(file); }
       }
-      setNotice(uploadFailures
-        ? 'Draft saved, but ' + uploadFailures + ' attachment(s) failed to upload. The draft remains available for editing.'
-        : 'Draft saved with its attachments. Review it below and publish when ready.');
+      if (failedFiles.length) {
+        setDraftFiles(current => ({ ...current, [result.assignment_id]: failedFiles }));
+        setNotice(failedFiles.length + ' attachment(s) could not be uploaded. You can retry them on the saved draft below.');
+      } else {
+        setNotice('Draft saved with its attachments. Review it below and publish when ready.');
+      }
       setTitle(''); setInstructions(''); setDueAt(''); setTermExpiresAt(''); setFiles([]); setStudentIds([]);
       await load();
       if (result.assignment_id) document.getElementById('homework-list')?.scrollIntoView({ behavior: 'smooth' });
@@ -76,6 +81,26 @@ export default function HomeworkPage() {
       setError(e.response?.data?.error || 'Unable to save homework.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDraftUpload(id) {
+    const selected = draftFiles[id] || [];
+    if (!selected.length) return;
+    setUploadingDraftId(id); setError(''); setNotice('');
+    const remaining = selected.slice();
+    try {
+      while (remaining.length) {
+        await uploadHomeworkAttachment(id, remaining[0]);
+        remaining.shift();
+        setDraftFiles(current => ({ ...current, [id]: remaining.slice() }));
+      }
+      setNotice('All selected attachments uploaded successfully.');
+    } catch (e) {
+      setDraftFiles(current => ({ ...current, [id]: remaining.slice() }));
+      setError(e.response?.data?.error || 'One or more attachments could not be uploaded. Select the remaining files and retry.');
+    } finally {
+      setUploadingDraftId(null);
     }
   }
 
@@ -173,7 +198,14 @@ export default function HomeworkPage() {
                 </div>
                 {a.instructions && <p className="text-xs text-gray-600 mt-3 whitespace-pre-wrap">{a.instructions}</p>}
                 <div className="flex flex-wrap gap-3 text-[11px] text-gray-500 mt-3"><span>{a.recipient_count} students</span><span>{a.viewed_count || 0} viewed</span>{a.due_at && <span>Due {new Date(a.due_at).toLocaleString()}</span>}{a.term_expires_at && <span>Files expire {new Date(a.term_expires_at).toLocaleDateString()}</span>}</div>
-                {a.status === 'draft' && <button onClick={() => handlePublish(a.assignment_id)} className="btn-primary text-xs mt-3">Publish</button>}
+                {a.status === 'draft' && <div className="mt-3 space-y-2">
+                  <input type="file" multiple accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.gif,.webp,.mp3,.wav,.m4a,.ogg,.mp4,.webm,.mov" onChange={e => setDraftFiles(current => ({ ...current, [a.assignment_id]: Array.from(e.target.files || []) }))} style={fieldStyle} />
+                  {(draftFiles[a.assignment_id] || []).length > 0 && <p className="text-[11px] text-gray-500">{draftFiles[a.assignment_id].length} file(s) selected for upload.</p>}
+                  <div className="flex gap-2">
+                    <button onClick={() => handleDraftUpload(a.assignment_id)} disabled={uploadingDraftId === a.assignment_id || !(draftFiles[a.assignment_id] || []).length} className="btn-secondary text-xs">{uploadingDraftId === a.assignment_id ? 'Uploading…' : 'Upload attachments'}</button>
+                    <button onClick={() => handlePublish(a.assignment_id)} className="btn-primary text-xs">Publish</button>
+                  </div>
+                </div>}
                 {a.status === 'published' && <button onClick={() => handleWithdraw(a.assignment_id)} className="btn-secondary text-xs mt-3">Withdraw</button>}
               </article>
             ))}</div>}
