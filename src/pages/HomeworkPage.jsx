@@ -203,7 +203,7 @@ export default function HomeworkPage() {
                   {(draftFiles[a.assignment_id] || []).length > 0 && <p className="text-[11px] text-gray-500">{draftFiles[a.assignment_id].length} file(s) selected for upload.</p>}
                   <div className="flex gap-2">
                     <button onClick={() => handleDraftUpload(a.assignment_id)} disabled={uploadingDraftId === a.assignment_id || !(draftFiles[a.assignment_id] || []).length} className="btn-secondary text-xs">{uploadingDraftId === a.assignment_id ? 'Uploading…' : 'Upload attachments'}</button>
-                    <button onClick={() => handlePublish(a.assignment_id)} className="btn-primary text-xs">Publish</button>
+                    <button onClick={() => handlePublish(a.assignment_id)} disabled={uploadingDraftId === a.assignment_id || (draftFiles[a.assignment_id] || []).length > 0} className="btn-primary text-xs">Publish</button>
                   </div>
                 </div>}
                 {a.status === 'published' && <button onClick={() => handleWithdraw(a.assignment_id)} className="btn-secondary text-xs mt-3">Withdraw</button>}
