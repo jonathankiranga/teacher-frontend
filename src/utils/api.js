@@ -223,6 +223,10 @@ export async function getExamClassReport(sessionId) {
 export async function getHomeworkOptions() { const { data } = await api.get('/api/teachers/homework/options'); return data; }
 export async function getHomework() { const { data } = await api.get('/api/teachers/homework'); return data; }
 export async function createHomework(body) { const { data } = await api.post('/api/teachers/homework', body); return data; }
+export async function addHomeworkLink(id, url) {
+  const { data } = await api.post('/api/teachers/homework/' + id + '/links', { url });
+  return data;
+}
 export async function uploadHomeworkAttachment(id, file) {
   const mime = file.type || 'application/octet-stream';
   const { data } = await api.post('/api/teachers/homework/' + id + '/attachments', file, {
