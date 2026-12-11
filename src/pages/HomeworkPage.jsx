@@ -18,6 +18,8 @@ export default function HomeworkPage() {
   const [termExpiresAt, setTermExpiresAt] = useState('');
   const [files, setFiles] = useState([]);
   const [resourceLinks, setResourceLinks] = useState('');
+  const [draftLinks, setDraftLinks] = useState({});
+  const [uploadingLinksId, setUploadingLinksId] = useState(null);
   const [draftFiles, setDraftFiles] = useState({});
   const [uploadingDraftId, setUploadingDraftId] = useState(null);
   const [recipientMode, setRecipientMode] = useState('class');
@@ -64,20 +66,21 @@ export default function HomeworkPage() {
         issued_at: issuedAt, due_at: dueAt || null, term_expires_at: termExpiresAt, recipient_mode: recipientMode,
         student_ids: recipientMode === 'selected' ? studentIds : []
       });
-      let linkFailures = 0;
       const urls = resourceLinks.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+      const failedLinks = [];
       for (const url of urls) {
         try { await addHomeworkLink(result.assignment_id, url); }
-        catch (_) { linkFailures++; }
+        catch (_) { failedLinks.push(url); }
       }
+      if (failedLinks.length) setDraftLinks(current => ({ ...current, [result.assignment_id]: failedLinks.join('\\n') }));
       const failedFiles = [];
       for (const file of files) {
         try { await uploadHomeworkAttachment(result.assignment_id, file); }
         catch (_) { failedFiles.push(file); }
       }
       if (failedFiles.length) setDraftFiles(current => ({ ...current, [result.assignment_id]: failedFiles }));
-      setNotice(failedFiles.length || linkFailures
-        ? 'Draft saved. ' + failedFiles.length + ' attachment(s) and ' + linkFailures + ' link(s) failed. Review the draft before publishing.'
+      setNotice(failedFiles.length || failedLinks.length
+        ? 'Draft saved. ' + failedFiles.length + ' attachment(s) and ' + failedLinks.length + ' link(s) failed. Review the draft before publishing.'
         : 'Draft saved with its attachments and learning links. Review it below and publish when ready.');
       setTitle(''); setInstructions(''); setDueAt(''); setTermExpiresAt(''); setFiles([]); setResourceLinks(''); setStudentIds([]);
       await load();
@@ -107,6 +110,20 @@ export default function HomeworkPage() {
     } finally {
       setUploadingDraftId(null);
     }
+  }
+
+  async function handleDraftLinks(id) {
+    const urls = String(draftLinks[id] || '').split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+    if (!urls.length) return;
+    setUploadingLinksId(id); setError('');
+    const failed = [];
+    for (const url of urls) {
+      try { await addHomeworkLink(id, url); }
+      catch (_) { failed.push(url); }
+    }
+    setDraftLinks(current => ({ ...current, [id]: failed.join('\n') }));
+    setNotice(failed.length ? failed.length + ' link(s) still need correction.' : 'Learning links added successfully.');
+    setUploadingLinksId(null);
   }
 
   async function handlePublish(id) {
@@ -210,9 +227,11 @@ export default function HomeworkPage() {
                 {a.status === 'draft' && <div className="mt-3 space-y-2">
                   <input type="file" multiple accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.gif,.webp,.mp3,.wav,.m4a,.ogg,.mp4,.webm,.mov" onChange={e => setDraftFiles(current => ({ ...current, [a.assignment_id]: Array.from(e.target.files || []) }))} style={fieldStyle} />
                   {(draftFiles[a.assignment_id] || []).length > 0 && <p className="text-[11px] text-gray-500">{draftFiles[a.assignment_id].length} file(s) selected for upload.</p>}
+                  <textarea style={{ ...fieldStyle, minHeight: 58, resize: "vertical" }} value={draftLinks[a.assignment_id] || ""} onChange={e => setDraftLinks(current => ({ ...current, [a.assignment_id]: e.target.value }))} placeholder="Add one HTTP/HTTPS learning link per line" />
                   <div className="flex gap-2">
+                    <button onClick={() => handleDraftLinks(a.assignment_id)} disabled={uploadingLinksId === a.assignment_id || !String(draftLinks[a.assignment_id] || "").trim()} className="btn-secondary text-xs">{uploadingLinksId === a.assignment_id ? "Adding links…" : "Add learning links"}</button>
                     <button onClick={() => handleDraftUpload(a.assignment_id)} disabled={uploadingDraftId === a.assignment_id || !(draftFiles[a.assignment_id] || []).length} className="btn-secondary text-xs">{uploadingDraftId === a.assignment_id ? 'Uploading…' : 'Upload attachments'}</button>
-                    <button onClick={() => handlePublish(a.assignment_id)} disabled={uploadingDraftId === a.assignment_id || (draftFiles[a.assignment_id] || []).length > 0} className="btn-primary text-xs">Publish</button>
+                    <button onClick={() => handlePublish(a.assignment_id)} disabled={uploadingDraftId === a.assignment_id || uploadingLinksId === a.assignment_id || (draftFiles[a.assignment_id] || []).length > 0 || Boolean(String(draftLinks[a.assignment_id] || "").trim())} className="btn-primary text-xs">Publish</button>
                   </div>
                 </div>}
                 {a.status === 'published' && <button onClick={() => handleWithdraw(a.assignment_id)} className="btn-secondary text-xs mt-3">Withdraw</button>}
