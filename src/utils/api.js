@@ -238,3 +238,24 @@ export async function publishHomework(id) { const { data } = await api.post(`/ap
 export async function withdrawHomework(id) { const { data } = await api.post(`/api/teachers/homework/${id}/withdraw`); return data; }
 
 export default api;
+
+ 
+// Teacher-owned PNG signature used on reports for classes assigned to this teacher.
+export async function getTeacherSignature() {
+  const { data } = await api.get('/api/teachers/signature');
+  return data;
+}
+export async function uploadTeacherSignature(file) {
+  const { data } = await api.post('/api/teachers/signature', file, {
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'X-File-Name': encodeURIComponent(file.name),
+      'X-File-Type': file.type || 'application/octet-stream'
+    }
+  });
+  return data;
+}
+export async function deleteTeacherSignature() {
+  const { data } = await api.delete('/api/teachers/signature');
+  return data;
+}
